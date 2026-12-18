@@ -205,7 +205,7 @@ class _Kavita:
             fetches.append(client.request('GET', f'{self.base()}/api/Library/type', params=library, headers=head))
         vols, *lib = await asyncio.gather(*fetches)
         manga = bool(lib) and lib[0].status_code == 200 and _json_or_none(lib[0]) == _MANGA_LIBRARY
-        numbers, covers = {}, {}
+        numbers, covers = {}, set()
         if vols.status_code == 200:
             for v in vols.json():
                 if v.get('id') is None:
@@ -214,8 +214,8 @@ class _Kavita:
                 n = v.get('minNumber')
                 if n not in (None, 0, _SPECIAL_VOLUME) and str(n) != _UNSET:
                     numbers[vid] = n
-                if _clean(v.get('coverImage')):
-                    covers[vid] = v['coverImage']
+                if v.get('hasCoverImage') is True or _clean(v.get('coverImage')):
+                    covers.add(vid)
         return {'meta': meta.json(), 'series': series, 'manga': manga, 'numbers': numbers, 'covers': covers}
 
     def _cached(self, sid: int):
@@ -335,7 +335,7 @@ async def cover_url(url: str) -> str | None:
     if sid is None or vid is None:
         return None
     data = await _kavita.series_metadata(sid)
-    if not data or vid not in data.get('covers', {}):
+    if not data or vid not in data.get('covers', ()):
         return None
     base = _kavita.base()
     return f'{base}/api/image/volume-cover?volumeId={vid}&apiKey={api_key()}' if base else None

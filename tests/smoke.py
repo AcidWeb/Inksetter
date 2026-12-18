@@ -558,7 +558,7 @@ def _kv_volumes(seriesId: int, authorization: str = Header(default='')):
     KAVITA_API['asked'].append(('volumes', seriesId))
     if authorization != _KAVITA_JWT:
         return Response(status_code=401)
-    return [{'id': 265, 'minNumber': 1, 'coverImage': 'v265.png'}]
+    return [{'id': 265, 'minNumber': 1, 'coverImageLocked': False, 'hasCoverImage': True}]
 
 
 @upstream.get('/api/Library/type')
@@ -2196,6 +2196,11 @@ async def check_comicinfo() -> None:
             self.reject = set()
             self.library_type = _R(200, 0)
             self.urls = []
+            self.volumes = [
+                {'id': 265, 'minNumber': 1, 'coverImageLocked': False, 'hasCoverImage': True},
+                {'id': 266, 'minNumber': 2, 'coverImageLocked': False, 'hasCoverImage': False},
+                {'id': 267, 'minNumber': 100000, 'coverImageLocked': False, 'hasCoverImage': False},
+            ]
 
         async def post(self, _url, params=None, **_kw):  # noqa: ARG002
             self.auths += 1
@@ -2213,14 +2218,7 @@ async def check_comicinfo() -> None:
             if '/api/Library/type' in url:
                 return self.library_type if (params or {}).get('libraryId') == 3 else _R(400)
             if '/api/Series/volumes' in url:
-                return _R(
-                    200,
-                    [
-                        {'id': 265, 'minNumber': 1, 'coverImage': 'v265.png'},
-                        {'id': 266, 'minNumber': 2, 'coverImage': ''},
-                        {'id': 267, 'minNumber': 100000, 'coverImage': ''},
-                    ],
-                )
+                return _R(200, self.volumes)
             return _R(200, {'name': 'Example Manga', 'format': 1, 'libraryId': 3})
 
     class _Stub:
@@ -2378,6 +2376,18 @@ async def check_comicinfo() -> None:
     )
     check('a volume with no cover offers none', got2 is None, f'{got2!r}')
     check('a URL naming no volume offers none', got_novol is None, f'{got_novol!r}')
+
+    older = _Api()
+    older.volumes = [
+        {'id': 265, 'minNumber': 1, 'coverImage': 'v265.png'},
+        {'id': 266, 'minNumber': 2, 'coverImage': ''},
+    ]
+    old1, old2, _ = await with_kavita(older, covers)
+    check(
+        'a Kavita before 0.9.2, which names the cover file, still offers the volume cover',
+        old1 == 'http://kavita:5000/api/image/volume-cover?volumeId=265&apiKey=KEY' and old2 is None,
+        f'{old1!r} {old2!r}',
+    )
     check(
         'asking for the cover costs no extra round trip',
         api.metadata_calls == 1,
